@@ -35,98 +35,20 @@ def pct(v, lang):
     return ("−" if v < 0 else "+") + s + (" %" if lang == "es" else "%")
 
 
-# ---------------------------------------------------------------- hero
-SOURCES = [
-    ("Carbon", "Carbón", "Coal", "ink"),
-    ("Petroleo", "Petróleo", "Oil", "red"),
-    ("Gas", "Gas", "Gas", "hatch-ink"),
-    ("Cemento", "Cemento", "Cement", "hatch-red"),
-    ("Quema_Gas_Exceso", "Gas quemado", "Flaring", "line"),
-]
+# ---------------------------------------------------------------- CO2 series
+SOURCES = ["Carbon", "Petroleo", "Gas", "Cemento", "Quema_Gas_Exceso"]
 
 
-def hero_chart():
+def co2_series():
+    """World emissions by source and year, read by the CO2 story and the globe's year track."""
     rows = read("co2_evolucion_global_fuentes.csv")
-    years = [int(r["Year"]) for r in rows]
-    vals = {k: [float(r[k]) for r in rows] for k, *_ in SOURCES}
-    n = len(rows)
-    W, H = 820, 500
-    L, R, T, B = 0, 200, 22, 40
-    pw, ph = W - L - R, H - T - B
-    ymax = 40000
-
-    def X(i):
-        return L + i * pw / (n - 1)
-
-    def Y(v):
-        return T + ph - v / ymax * ph
-
-    out = []
-    out.append(
-        '<defs>'
-        f'<pattern id="h-ink" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.6" height="7" fill="{INK}"/></pattern>'
-        f'<pattern id="h-red" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.6" height="7" fill="{RED}"/></pattern>'
-        '</defs>'
-    )
-    for g in (10000, 20000, 30000, 40000):
-        y = Y(g)
-        out.append(f'<line class="grid-l" x1="{L}" x2="{L + pw}" y1="{y:.1f}" y2="{y:.1f}"/>')
-        out.append(f'<text class="t-s t-dim" x="{L + 4}" y="{y - 6:.1f}">{g // 1000} Gt</text>')
-
-    base = [0.0] * n
-    mids = []
-    shapes = []
-    for key, les, len_, style in SOURCES:
-        top = [base[i] + vals[key][i] for i in range(n)]
-        pts = " ".join(f"{X(i):.1f},{Y(top[i]):.1f}" for i in range(n))
-        back = " ".join(f"{X(i):.1f},{Y(base[i]):.1f}" for i in reversed(range(n)))
-        d = f"M{pts} L{back} Z"
-        fill = {"ink": INK, "red": RED, "hatch-ink": "url(#h-ink)", "hatch-red": "url(#h-red)", "line": PAPER}[style]
-        stroke = f' stroke="{INK}" stroke-width="1.2"' if style in ("line", "hatch-ink", "hatch-red") else ""
-        shapes.append(f'<path d="{d}" fill="{fill}"{stroke}/>')
-        mids.append((Y((top[-1] + base[-1]) / 2), les, len_, vals[key][-1], style))
-        base = top
-    out.append('<g class="wipe" data-wipe>' + "".join(shapes) + "</g>")
-    out.append(f'<line class="axis" x1="{L}" x2="{L + pw}" y1="{Y(0):.1f}" y2="{Y(0):.1f}"/>')
-
-    # direct labels on the 2021 slice, spread apart and drawn with leaders
-    lab_x = L + pw + 14
-    placed = []
-    min_gap = 46
-    for y, les, len_, v, style in sorted(mids, key=lambda m: m[0]):
-        ly = y if not placed else max(y, placed[-1] + min_gap)
-        placed.append(ly)
-    # push back up if we overflow the bottom
-    limit = Y(0) - 6
-    for i in range(len(placed) - 1, -1, -1):
-        if placed[i] > limit:
-            placed[i] = limit
-        limit = placed[i] - min_gap
-    for (y, les, len_, v, style), ly in zip(sorted(mids, key=lambda m: m[0]), placed):
-        out.append(f'<line x1="{L + pw + 2}" x2="{lab_x - 4}" y1="{y:.1f}" y2="{ly - 5:.1f}" stroke="{INK}" stroke-width="1"/>')
-        cls = "t-m t-red" if style in ("red", "hatch-red") else "t-m"
-        out.append(f'<text class="{cls}" x="{lab_x}" y="{ly:.1f}" data-en="{len_}">{les}</text>')
-        out.append(f'<text class="t-s lab-v" x="{lab_x}" y="{ly + 19:.1f}" data-en="{en(v)} Mt">{es(v)} Mt</text>')
-
-    for yr in (1900, 1950, 2000, 2021):
-        i = years.index(yr)
-        anchor = "end" if yr == 2021 else ("start" if yr == 1900 else "middle")
-        out.append(f'<text class="t-s" x="{X(i):.1f}" y="{H - 14}" text-anchor="{anchor}">{yr}</text>')
-
-    out.append(f'<g class="scrub__mark" visibility="hidden"><line class="scrub__line" x1="0" x2="0" y1="{T}" y2="{Y(0):.1f}"/></g>')
-
-    data = {"y": years, "k": [k for k, *_ in SOURCES], "v": [[round(vals[k][i]) for k, *_ in SOURCES] for i in range(n)],
-            "t": [round(sum(vals[k][i] for k, *_ in SOURCES)) for i in range(n)],
-            "geo": {"L": L, "pw": pw, "W": W}}
-    svg = (
-        f'<svg class="chart scrub" viewBox="0 0 {W} {H}" preserveAspectRatio="xMinYMid meet" tabindex="0" role="img" '
-        f'aria-labelledby="fig1-t" aria-describedby="fig1-d">'
-        f'<title id="fig1-t" data-en="Global CO₂ emissions by source, 1900–2021">Emisiones globales de CO₂ por fuente, 1900–2021</title>'
-        f'<desc id="fig1-d" data-en="Stacked area chart. Total emissions rise from 1,952 Mt in 1900 to 36,828 Mt in 2021. In 2021: coal 14,980, oil 11,837, gas 7,922, cement 1,673 and flaring 417 Mt. Use the left and right arrow keys to read each year.">'
-        f'Áreas apiladas. El total pasa de 1.952 Mt en 1900 a 36.828 Mt en 2021. En 2021: carbón 14.980, petróleo 11.837, gas 7.922, cemento 1.673 y gas quemado en antorcha 417 Mt. Usa las flechas izquierda y derecha para leer cada año.</desc>'
-        + "".join(out) + "</svg>"
-    )
-    return svg, json.dumps(data, separators=(",", ":"))
+    vals = [[float(r[k]) for k in SOURCES] for r in rows]
+    return json.dumps({
+        "y": [int(r["Year"]) for r in rows],
+        "k": SOURCES,
+        "v": [[round(x) for x in v] for v in vals],
+        "t": [round(sum(v)) for v in vals],
+    }, separators=(",", ":"))
 
 
 # ---------------------------------------------------------------- CO2 plate
@@ -210,33 +132,8 @@ def rag_tone():
     items = [(r["Documento"], float(r["Sentimiento (1-5)"])) for r in rows]
     return (
         f'<svg class="chart wipe" data-wipe viewBox="0 0 {W} {H}" role="img" aria-labelledby="fig5-t" aria-describedby="fig5-d">'
-        '<title id="fig5-t" data-en="Tone of each annual report, scored 1 to 5 by the LLM">Tono de cada informe anual, puntuado de 1 a 5 por el LLM</title>'
+        '<title id="fig5-t" data-en="Tone of each report, scored 1 to 5 by a BERT sentiment model">Tono de cada informe, puntuado de 1 a 5 por un modelo BERT de sentimiento</title>'
         f'<desc id="fig5-d" data-en="{"; ".join(f"{d} {en(v, 1)}" for d, v in items)}.">{"; ".join(f"{d} {es(v, 1)}" for d, v in items)}.</desc>'
-        + "".join(out) + "</svg>"
-    )
-
-
-# ---------------------------------------------------------------- X plate
-def x_classes():
-    items = [("Negativo", "Negative", 19569), ("Positivo", "Positive", 17148), ("Neutral", "Neutral", 15140), ("Irrelevante", "Irrelevant", 11782)]
-    total = sum(v for *_, v in items)
-    W, label_w, row = 520, 118, 40
-    H = row * len(items) + 4
-    bw = W - label_w - 172
-    out = []
-    for i, (les, len_, v) in enumerate(items):
-        y = i * row + 2
-        w = v / 20000 * bw
-        p = v / total * 100
-        red = i == 0
-        out.append(f'<text class="t-m{" t-red" if red else ""}" x="0" y="{y + row * 0.6:.1f}" data-en="{len_}">{les}</text>')
-        out.append(f'<rect x="{label_w}" y="{y + 6}" width="{w:.1f}" height="{row - 14}" fill="{RED if red else INK}"/>')
-        out.append(f'<text class="t-m{" t-red" if red else ""}" x="{label_w + w + 8:.1f}" y="{y + row * 0.6:.1f}" data-en="{en(v)} · {en(p, 1)}%">{es(v)} · {es(p, 1)} %</text>')
-    out.append(f'<line class="axis" x1="{label_w}" x2="{label_w}" y1="0" y2="{H}"/>')
-    return (
-        f'<svg class="chart wipe" data-wipe viewBox="0 0 {W} {H}" role="img" aria-labelledby="fig6-t" aria-describedby="fig6-d">'
-        '<title id="fig6-t" data-en="Sentiment labels in the cleaned dataset">Etiquetas de sentimiento en el dataset limpio</title>'
-        f'<desc id="fig6-d" data-en="{"; ".join(f"{b} {en(v)}" for _, b, v in items)}. Total {en(total)}.">{"; ".join(f"{a} {es(v)}" for a, _, v in items)}. Total {es(total)}.</desc>'
         + "".join(out) + "</svg>"
     )
 
@@ -366,6 +263,58 @@ def tur_precision():
     )
 
 
+# ---------------------------------------------------------------- Rent plate
+def rent_columns():
+    rows = read("alquiler_provincias_2024.csv")
+    items = sorted(
+        ((float(r["alquiler_nuevo_mes"]) * 12 / float(r["salario_bruto_anual"]) * 100, r["provincia"]) for r in rows),
+        key=lambda t: -t[0])
+    n = len(items)
+    above = sum(v > 30 for v, _ in items)
+    top, low = items[0], items[-1]
+    rank, ali = next((i + 1, v) for i, (v, p) in enumerate(items) if p == "Alicante")
+    W, H, L, R, T, B = 520, 320, 40, 516, 34, 290
+    step = (R - L) / n
+    bw = step * 0.72
+
+    def Y(v):
+        return B - v / 60 * (B - T)
+
+    out = [
+        '<defs><pattern id="h-ink-r" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+        f'<rect width="1.6" height="5" fill="{INK}"/></pattern></defs>']
+    for g in (0, 20, 40, 60):
+        if g:
+            out.append(f'<line class="grid-l" x1="{L}" x2="{R}" y1="{Y(g):.1f}" y2="{Y(g):.1f}"/>')
+        out.append(f'<text class="t-s t-dim" x="{L - 6}" y="{Y(g) + 4:.1f}" text-anchor="end" data-en="{g}%">{g} %</text>')
+    out.append("<g>")
+    for i, (v, p) in enumerate(items):
+        x = L + i * step + (step - bw) / 2
+        if v > 30:
+            paint = f'fill="{RED if p == "Alicante" else INK}"'
+        else:
+            paint = f'fill="url(#h-ink-r)" stroke="{INK}" stroke-width="0.8"'
+        out.append(f'<rect x="{x:.1f}" y="{Y(v):.1f}" width="{bw:.1f}" height="{B - Y(v):.1f}" {paint}/>')
+    out.append("</g>")
+    cut = L + above * step
+    xa = L + (rank - 1) * step + step / 2
+    out.append(f'<line class="axis" x1="{L}" x2="{R}" y1="{B:.1f}" y2="{B:.1f}"/>')
+    out.append(f'<line x1="{L}" x2="{R}" y1="{Y(30):.1f}" y2="{Y(30):.1f}" stroke="{RED}" stroke-width="2" stroke-dasharray="6 4"/>')
+    out.append(f'<text class="t-m t-red" x="{R}" y="{Y(30) - 8:.1f}" text-anchor="end" data-en="30% threshold">umbral del 30 %</text>')
+    out.append(f'<line x1="{cut:.1f}" x2="{cut:.1f}" y1="{Y(30) + 4:.1f}" y2="{B:.1f}" stroke="{INK}" stroke-width="1" stroke-dasharray="2 3"/>')
+    out.append(f'<text class="t-s" x="{L + 4}" y="{B + 22}" data-en="{above} provinces above 30%">{above} provincias por encima</text>')
+    out.append(f'<text class="t-s" x="{R}" y="{B + 22}" text-anchor="end" data-en="{n - above} at or below">{n - above} por debajo</text>')
+    out.append(f'<text class="t-m" x="{L + step / 2 + 4:.1f}" y="{Y(top[0]) - 8:.1f}" text-anchor="start" data-en="Balearic Is. {en(top[0], 1)}%">Baleares {es(top[0], 1)} %</text>')
+    out.append(f'<text class="t-m t-red" x="{xa + 4:.1f}" y="{Y(ali) - 10:.1f}" text-anchor="start" data-en="Alicante {en(ali, 1)}%">Alicante {es(ali, 1)} %</text>')
+    return (
+        f'<svg class="chart wipe" data-wipe viewBox="0 0 {W} {H}" role="img" aria-labelledby="figr1-t" aria-describedby="figr1-d">'
+        '<title id="figr1-t" data-en="Share of salary taken by a new rental contract, by province, 2024">Porcentaje del sueldo que cuesta un alquiler nuevo, por provincia, 2024</title>'
+        f'<desc id="figr1-d" data-en="Sorted columns: share of the mean gross salary taken by a new rental contract in each of the {n} provinces, 2024. {above} are above 30%. Highest: {top[1]} {en(top[0], 1)}%. Alicante, rank {rank}: {en(ali, 1)}%. Lowest: {low[1]} {en(low[0], 1)}%.">'
+        f'Columnas ordenadas: porcentaje del sueldo bruto medio que cuesta un alquiler de contrato nuevo en cada una de las {n} provincias, 2024. {above} superan el 30 %. Máximo: {top[1]} {es(top[0], 1)} %. Alicante, puesto {rank}: {es(ali, 1)} %. Mínimo: {low[1]} {es(low[0], 1)} %.</desc>'
+        + "".join(out) + "</svg>"
+    )
+
+
 # ---------------------------------------------------------------- Play plate
 def play_split():
     # counts printed by Data_Cleaning_and_Preprocessing.ipynb (Free True / False)
@@ -393,15 +342,13 @@ def play_split():
 
 
 def main():
-    hero, hero_data = hero_chart()
     marks = {
-        "{{FIG1}}": hero,
-        "{{FIG1_DATA}}": hero_data,
+        "{{CO2_SERIES}}": co2_series(),
         "{{FIG2}}": co2_change(),
         "{{FIG3}}": co2_rank(),
         "{{FIG5}}": rag_tone(),
-        "{{FIG6}}": x_classes(),
         "{{FIG8}}": play_split(),
+        "{{FIGR1}}": rent_columns(),
         "{{FIGT1}}": tur_forecast(),
         "{{FIGT2}}": tur_precision(),
     }

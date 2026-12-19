@@ -202,7 +202,7 @@ The ramp is fluid: step--1 `clamp(0.875rem, …, 0.9375rem)`, step-0 `clamp(1rem
 
 A strict 12-column grid (`repeat(12, minmax(0, 1fr))`) with a fluid column gap (`col-gap`) and fluid side gutters (`gutter`). Everything is flush-left and ragged-right; nothing is centred.
 
-- **Hero:** one viewport tall (100svh minus the nav, 600–1100px). Text takes columns 1–6, the CO₂ chart columns 7–12, and a four-up project index runs full width underneath on a 6px rule.
+- **Hero:** one viewport tall (100svh minus the nav, 600–1100px). Nav and hero are printed in reverse: Press Black ground, paper text. Text takes columns 1–6, the emissions globe columns 7–12, and a four-up project index runs full width underneath on a 6px rule.
 - **Section heads:** heading on columns 1–8, a short intro on 9–12, aligned to the bottom.
 - **Plates:** each project is one viewport tall, opened by a 6px rule. Text on columns 1–5, figures on 7–12; above 1100px the shorter column sticks under the nav.
 - **About:** photo on columns 1–4, text on 6–12. **Stack:** a 12-column definition table (3 / 6 / 3).
@@ -238,13 +238,13 @@ Solid, square ink blocks that read like poster labels.
 Two square segmented buttons (ES / EN), at least 44×40px, with 2px black borders sharing one edge. The pressed state is a solid black fill with paper text.
 
 ### Navigation
-A sticky paper bar (56px) with a hairline underneath: the name on the left in weight 800, section links at 600 on the right, then the language toggle and the compact CV button. The current section link turns red with a 3px red underline drawn as an inset stroke. Below 860px the links move to a second row and scroll horizontally.
+A sticky black bar (56px) with a hairline underneath: the name on the left in weight 800, section links at 600 on the right, then the language toggle and the compact CV button. The current section link turns red with a 3px red underline drawn as an inset stroke. Below 860px the links move to a second row and scroll horizontally.
 
 ### Figures
 The core component. A figure is an SVG chart, then a caption ("Fig. n" in bold, then a plain description), then a source line in Graphite led by a red square stamp naming the CSV or query it came from. Charts are drawn in two inks with hatching, series are labelled directly on their shapes, axes are 2px black, and gridlines are 0.6px black at 35% opacity.
 
-### Scrubbable hero chart (signature)
-The CO₂ stacked area in the hero can be scrubbed: a crosshair cursor, a 1.5px vertical black line and a paper dot with a black ring follow the pointer, and the arrow keys step through the years when the chart has focus. A readout row above the caption, opened by a hairline, shows the year in bold at body size and each source's value; it is announced politely to screen readers. On touch, vertical scrolling stays native.
+### Emissions globe (signature)
+A dotted globe in the hero, drawn on canvas from the per-country CO₂ series (1900–2021). Every land dot belongs to a country and its red area shares out that country's tonnes for the chosen year. On load it plays from 1900 to 2021 once while turning from Europe to Asia, then drifts slowly. It can be dragged, countries can be hovered, tapped or picked from the top-five list, and a year slider rides on the curve of the world total. One button pauses all motion; under reduced motion it starts still at 2021. On touch, vertical scrolling stays native.
 
 ### Plotter wipe (motion)
 Figures draw in once from left to right using a clip-path wipe (1.6s, `cubic-bezier(0.16, 1, 0.3, 1)`) when they scroll into view. Figures are visible by default; the wipe only runs when JavaScript, IntersectionObserver and motion are all available, and it is off under reduced motion.
@@ -264,7 +264,7 @@ Q&A, education and stack rows are all the same pattern: a 6px or 1.5px rule on t
 - **Do** place content on the 12-column grid, flush-left and ragged-right.
 - **Do** stamp every figure with a caption and a source line naming the file it came from.
 - **Do** label chart series on the shape and separate them with hatching, never with a third colour.
-- **Do** keep the plotter wipe as the only entrance motion, start from a visible state, and turn it off under reduced motion.
+- **Do** keep the plotter wipe as the only entrance motion (the hero globe is the one exception), start from a visible state, and turn it off under reduced motion.
 - **Do** use Signal Red on Ink, not Signal Red, for small red text on the black band.
 
 ### Don't:

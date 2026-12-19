@@ -34,7 +34,7 @@ Visitors arrive from LinkedIn, the CV PDF, or GitHub. They compare many junior c
 - Each project must be linkable (own URL/hash), keyboard accessible, and lead to its GitHub repo.
 - CV downloadable as PDF (`assets/CV_Alfredo_Brocal_Serrano.pdf`).
 - Availability: looking for internships (prácticas) while studying the MSc. No start date confirmed; do not invent one.
-- Location (confirmed 2026-11-16): Elche (Alicante) · Madrid · remoto. UCM mentions stay as they are.
+- Location (updated 2026-12-19): Elche, Alicante, Murcia, Madrid or remote. UCM mentions stay as they are.
 
 ## Brand Commitments
 

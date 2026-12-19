@@ -1,6 +1,6 @@
 /* Alfredo Brocal Serrano · portfolio
    Content is complete without JS; this file adds the language switch,
-   the scrubbable hero chart, the plotter wipe and the section highlight. */
+   the CO2 story, the plotter wipe and the section highlight. */
 (function () {
   'use strict';
 
@@ -12,11 +12,11 @@
   var META = {
     es: {
       title: 'Alfredo Brocal Serrano · Data Science',
-      desc: 'Estudiante del Máster en Data Science (UCM) que busca prácticas. Elche (Alicante) · Madrid · remoto. Cinco proyectos con datos reales: turismo en la Costa Blanca, CO₂, un asistente RAG, Google Play y sentimiento en X.'
+      desc: 'Estudiante del Máster en Data Science (UCM) que busca prácticas. Elche · Alicante · Murcia · Madrid · remoto. Cinco proyectos con datos reales: turismo en la Costa Blanca, alquiler frente a sueldos, CO₂, un asistente RAG y Google Play.'
     },
     en: {
       title: 'Alfredo Brocal Serrano · Data Science',
-      desc: 'MSc Data Science student at UCM looking for an internship. Elche (Alicante) · Madrid · remote. Five projects with real data: Costa Blanca tourism, CO₂, a RAG assistant, Google Play and sentiment on X.'
+      desc: 'MSc Data Science student at UCM looking for an internship. Elche · Alicante · Murcia · Madrid · remote. Five projects with real data: Costa Blanca tourism, rent versus salaries, CO₂, a RAG assistant and Google Play.'
     }
   };
   var lang = 'es';
@@ -60,7 +60,7 @@
     document.querySelectorAll('.lang button').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
     });
-    if (chart) chart.render(chart.idx);
+    if (story) story.draw();
     window.dispatchEvent(new Event('resize'));
   }
 
@@ -77,72 +77,7 @@
     if (lang !== 'es') applyLang();
   }
 
-  /* ---------------- Hero chart scrub ---------------- */
-  var chart = null;
-  var NAMES = {
-    es: ['Carbón', 'Petróleo', 'Gas', 'Cemento', 'Gas quemado'],
-    en: ['Coal', 'Oil', 'Gas', 'Cement', 'Flaring']
-  };
-
   function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'es' ? '.' : ','); }
-
-  function initChart() {
-    var svg = document.querySelector('.hero .scrub');
-    var dataEl = document.getElementById('fig1-data');
-    var out = document.getElementById('readout');
-    if (!svg || !dataEl || !out) return;
-    var data = JSON.parse(dataEl.textContent);
-    var n = data.y.length;
-    var mark = svg.querySelector('.scrub__mark');
-    var line = mark.querySelector('line');
-    var g = data.geo;
-
-    chart = {
-      idx: n - 1,
-      render: function (i) {
-        this.idx = i;
-        var v = data.v[i];
-        var total = data.t[i];
-        var html = '<span class="yr">' + data.y[i] + '</span>' +
-          '<span><b>' + fmt(total) + ' Mt</b> ' + (lang === 'es' ? 'en total' : 'total') + '</span>';
-        for (var k = 0; k < v.length; k++) {
-          html += '<span>' + NAMES[lang][k] + ' ' + fmt(v[k]) + '</span>';
-        }
-        out.innerHTML = html;
-        var x = g.L + i * g.pw / (n - 1);
-        line.setAttribute('x1', x); line.setAttribute('x2', x);
-      }
-    };
-
-    function show(i) {
-      chart.render(Math.max(0, Math.min(n - 1, i)));
-      mark.setAttribute('visibility', 'visible');
-    }
-
-    function fromPointer(e) {
-      var r = svg.getBoundingClientRect();
-      var scale = r.width / g.W;
-      var x = (e.clientX - r.left) / scale;
-      show(Math.round((x - g.L) / g.pw * (n - 1)));
-    }
-
-    svg.addEventListener('pointermove', fromPointer);
-    svg.addEventListener('pointerdown', fromPointer);
-    svg.addEventListener('pointerleave', function () {
-      if (document.activeElement !== svg) { mark.setAttribute('visibility', 'hidden'); chart.render(n - 1); }
-    });
-    svg.addEventListener('keydown', function (e) {
-      var step = e.shiftKey ? 10 : 1;
-      if (e.key === 'ArrowRight') { show(chart.idx + step); e.preventDefault(); }
-      else if (e.key === 'ArrowLeft') { show(chart.idx - step); e.preventDefault(); }
-      else if (e.key === 'Home') { show(0); e.preventDefault(); }
-      else if (e.key === 'End') { show(n - 1); e.preventDefault(); }
-    });
-    svg.addEventListener('focus', function () { show(chart.idx); });
-    svg.addEventListener('blur', function () { mark.setAttribute('visibility', 'hidden'); });
-
-    chart.render(n - 1);
-  }
 
   /* ---------------- Plotter wipe ---------------- */
   function initWipe() {
@@ -153,13 +88,6 @@
       // only hide what is below the fold, so nothing visible ever blinks out
       if (el.getBoundingClientRect().top > vh * 0.9) el.classList.add('is-pending');
     });
-    var heroWipe = document.querySelector('.hero [data-wipe]');
-    if (heroWipe && !heroWipe.classList.contains('is-pending')) {
-      heroWipe.classList.add('is-pending');
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () { heroWipe.classList.add('is-drawn'); heroWipe.classList.remove('is-pending'); });
-      });
-    }
     // A clipped <g> has zero visible area, so IntersectionObserver never reports it;
     // watch its <svg> instead and draw the group when that comes into view.
     var watched = new Map();
@@ -223,8 +151,149 @@
     window.addEventListener('load', layout);
   }
 
+  /* ---------------- CO2 story told with scroll ---------------- */
+  // Each step owns one year. The chart moves to that year only when its step
+  // reaches the reading line, so the text and the counter always agree.
+  function initStory() {
+    var box = document.getElementById('co2-story');
+    var dataEl = document.getElementById('fig1-data');
+    if (!box || !dataEl) return;
+    var data = JSON.parse(dataEl.textContent);
+    var svg = document.getElementById('st-chart');
+    var yrEl = document.getElementById('st-yr');
+    var valsEl = document.getElementById('st-vals');
+    var steps = Array.prototype.slice.call(box.querySelectorAll('.story__steps li'));
+    var n = data.y.length, y0 = data.y[0];
+    var coal = data.v.map(function (r) { return r[0]; });
+    var oil = data.v.map(function (r) { return r[1]; });
+    var tot = data.t;
+    var cur = 0, target = 0, raf = 0;
+    var NS = 'http://www.w3.org/2000/svg';
+    var L = { es: ['Total', 'Carbón', 'Petróleo'], en: ['Total', 'Coal', 'Oil'] };
+
+    function draw() {
+      var W = svg.clientWidth, H = svg.clientHeight;
+      if (!W || !H) return;
+      var k = Math.round(cur);
+      var padR = W < 520 ? 66 : 86, padB = 22, padT = 8;
+      var pw = W - padR, ph = H - padB - padT, max = 40000;
+      function X(i) { return i / (n - 1) * pw; }
+      function Y(v) { return padT + ph - v / max * ph; }
+      function path(arr, upto) {
+        var d = '';
+        for (var i = 0; i <= upto; i++) d += (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(arr[i]).toFixed(1);
+        return d;
+      }
+      var h = '';
+      [10000, 20000, 30000, 40000].forEach(function (g) {
+        h += '<line x1="0" x2="' + pw + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="#111" stroke-width="0.6" opacity="0.3"/>' +
+          '<text class="t-dim" x="2" y="' + (Y(g) - 5) + '">' + g / 1000 + ' Gt</text>';
+      });
+      [1900, 1950, 2000].forEach(function (yr) {
+        h += '<text x="' + X(yr - y0) + '" y="' + (H - 4) + '" text-anchor="' + (yr === 1900 ? 'start' : 'middle') + '">' + yr + '</text>';
+      });
+      // whole series, faint, so the reader sees where it is going
+      h += '<path d="' + path(tot, n - 1) + '" fill="none" stroke="#c9c9c4" stroke-width="2"/>';
+      h += '<path d="' + path(tot, k) + 'L' + X(k).toFixed(1) + ',' + Y(0) + 'L0,' + Y(0) + 'Z" fill="#111" opacity="0.08"/>';
+      h += '<path d="' + path(coal, k) + '" fill="none" stroke="#111" stroke-width="2" stroke-dasharray="5 3"/>';
+      h += '<path d="' + path(oil, k) + '" fill="none" stroke="#d0201a" stroke-width="2.4"/>';
+      h += '<path d="' + path(tot, k) + '" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round"/>';
+      h += '<line x1="0" x2="' + pw + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#111" stroke-width="2"/>';
+      h += '<line x1="' + X(k) + '" x2="' + X(k) + '" y1="' + padT + '" y2="' + Y(0) + '" stroke="#111" stroke-width="1" stroke-dasharray="3 3"/>';
+      // labels sit on the lines at the current year, pushed apart so they never collide
+      var labs = [[Y(tot[k]), L[lang][0], ''], [Y(coal[k]), L[lang][1], ''], [Y(oil[k]), L[lang][2], 't-red']]
+        .sort(function (a, b) { return a[0] - b[0]; });
+      for (var i = 1; i < labs.length; i++) if (labs[i][0] - labs[i - 1][0] < 17) labs[i][0] = labs[i - 1][0] + 17;
+      var lx = Math.min(X(k) + 8, pw + 6);
+      labs.forEach(function (l) { h += '<text class="t-m ' + l[2] + '" x="' + lx + '" y="' + (l[0] + 5) + '">' + l[1] + '</text>'; });
+      h += '<circle cx="' + X(k) + '" cy="' + Y(tot[k]) + '" r="5" fill="#f4f4f1" stroke="#111" stroke-width="2.5"/>';
+      svg.innerHTML = h;
+      yrEl.textContent = data.y[k];
+      var f = function (v) { return fmt(Math.round(v)) + ' Mt'; };
+      valsEl.innerHTML = '<span><b>' + f(tot[k]) + '</b> ' + (lang === 'es' ? 'en total' : 'total') + '</span>' +
+        '<span>' + L[lang][1] + ' ' + f(coal[k]) + '</span><span class="r">' + L[lang][2] + ' ' + f(oil[k]) + '</span>';
+    }
+
+    function tick() {
+      raf = 0;
+      var d = target - cur;
+      if (reduceMotion.matches || Math.abs(d) < 0.5) cur = target;
+      else cur += d * 0.14;
+      draw();
+      if (cur !== target) raf = requestAnimationFrame(tick);
+    }
+    function go(i) {
+      target = i;
+      if (!raf) raf = requestAnimationFrame(tick);
+    }
+    function onScroll() {
+      var line = window.innerHeight * (window.innerWidth < 1200 ? 0.86 : 0.6);
+      var active = 0;
+      steps.forEach(function (s, i) { if (s.querySelector('.story__y').getBoundingClientRect().top < line) active = i; });
+      steps.forEach(function (s, i) { s.classList.toggle('is-on', i === active); });
+      go(+steps[active].dataset.year - y0);
+    }
+    story = { draw: draw };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', draw);
+    if ('ResizeObserver' in window) new ResizeObserver(draw).observe(svg);
+    onScroll();
+    cur = target; draw();
+  }
+  var story = null;
+
+  /* ---------------- Project index ---------------- */
+  function initIndex() {
+    var nav = document.getElementById('pj-index');
+    if (!nav) return;
+    var links = Array.prototype.slice.call(nav.querySelectorAll('a'));
+    var plates = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+    var list = nav.querySelector('ol');
+    var last = -1;
+    function update() {
+      var line = window.innerHeight * 0.35;
+      var active = -1;
+      plates.forEach(function (p, i) {
+        var r = p.getBoundingClientRect();
+        var prog = Math.max(0, Math.min(1, (line - r.top) / r.height));
+        links[i].style.setProperty('--p', prog.toFixed(3));
+        if (r.top < line && r.bottom > line) active = i;
+      });
+      if (active === last) return;
+      last = active;
+      links.forEach(function (a, i) {
+        if (i === active) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      });
+      // on the horizontal bar, keep the active project in view
+      if (active > -1 && list.scrollWidth > list.clientWidth) {
+        var a = links[active];
+        list.scrollTo({ left: a.parentNode.offsetLeft - 16, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+      }
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  }
+
+  /* ---------------- How I work: cards settle as the next one arrives ---------------- */
+  function initMethod() {
+    if (reduceMotion.matches) return;
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.method__card'));
+    function update() {
+      cards.forEach(function (c, i) {
+        var next = cards[i + 1];
+        if (!next) return;
+        var r = next.getBoundingClientRect();
+        var p = Math.max(0, Math.min(1, 1 - (r.top - 120) / window.innerHeight));
+        c.style.transform = 'scale(' + (1 - p * 0.05).toFixed(4) + ')';
+      });
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+  }
+
   function boot() {
-    [initChart, initLang, initWipe, initSpy, initPlates].forEach(function (fn) {
+    [initStory, initLang, initWipe, initSpy, initPlates, initIndex, initMethod].forEach(function (fn) {
       try { fn(); } catch (err) { if (window.console) console.warn('[portfolio]', fn.name, err); }
     });
   }
